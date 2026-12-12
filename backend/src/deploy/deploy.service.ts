@@ -1,11 +1,20 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppConfigService } from '../config/app-config.service';
 import { AuditService } from '../audit/audit.service';
 import { randomToken, sha256Hex } from '../common/crypto.service';
 import { MailVerifier } from './mail-verifier';
 import { NoticeService } from '../hr/notice.service';
-import { DeploySettingsDto, NoticeAcknowledgementDto } from './deploy.dto';
+import { DeploySettingsDto, NoticeAcknowledgementDto, SelfRegisterProfileDto } from './deploy.dto';
 
 const TOKEN_PREFIX = 'sem_enr_'; // reuse the enrollment-token format so /agent/enroll accepts it
 
@@ -21,7 +30,29 @@ const SETTING = {
   imapPort: 'deploy.imapPort',
   imapSecure: 'deploy.imapSecure',
   imapAllowInsecureTls: 'deploy.imapAllowInsecureTls',
+  selfRegisterPrefix: 'deploy.selfRegisterPrefix',
+  selfRegisterFrom: 'deploy.selfRegisterFrom',
+  selfRegisterTo: 'deploy.selfRegisterTo',
 };
+
+/** Employee IDs (e.g. WDC101–WDC250) that may self-register on /install when no account exists yet. */
+export interface SelfRegisterRange {
+  prefix: string;
+  from: number;
+  to: number;
+}
+
+/** Canonical Employee ID (e.g. "wdc 0105" -> "WDC105") when it falls inside the range, else null. Pure. */
+export function selfRegisterCode(raw: string, range: SelfRegisterRange | null): string | null {
+  if (!range) return null;
+  const code = raw.replace(/\s+/g, '').toUpperCase();
+  const prefix = range.prefix.toUpperCase();
+  if (!code.startsWith(prefix)) return null;
+  const digits = code.slice(prefix.length);
+  if (!/^\d{1,9}$/.test(digits)) return null;
+  const n = Number(digits);
+  return n >= range.from && n <= range.to ? prefix + n : null;
+}
 
 export interface EffectiveDeployConfig {
   enabled: boolean;
@@ -31,6 +62,8 @@ export interface EffectiveDeployConfig {
   imapPort: number;
   imapSecure: boolean;
   imapAllowInsecureTls: boolean;
+  /** null = self-registration off. */
+  selfRegister: SelfRegisterRange | null;
 }
 
 @Injectable()
@@ -58,6 +91,12 @@ export class DeployService {
       imapPort: pick(SETTING.imapPort, this.config.deployImapPort),
       imapSecure: pick(SETTING.imapSecure, this.config.deployImapSecure),
       imapAllowInsecureTls: pick(SETTING.imapAllowInsecureTls, false),
+      selfRegister: (() => {
+        const prefix = pick<string>(SETTING.selfRegisterPrefix, '').trim();
+        const from = pick<number>(SETTING.selfRegisterFrom, 0);
+        const to = pick<number>(SETTING.selfRegisterTo, 0);
+        return prefix && from > 0 && to >= from ? { prefix, from, to } : null;
+      })(),
     };
   }
 
@@ -79,6 +118,7 @@ export class DeployService {
       companyName: c.companyName,
       identifier: 'employeeCode' as const,
       agentDownloadUrl: this.msiUrl,
+      selfRegister: c.selfRegister,
       // Shown on /install; must be acknowledged before an install link is issued.
       notice: notice ? { version: notice.version, title: notice.title, body: notice.body } : null,
     };
@@ -97,7 +137,13 @@ export class DeployService {
   /** Resolve the employee by Employee ID and mint a single-use bound credential.
    *  No password: the Employee ID is not a secret, so admin approval of each
    *  self-enrolled device (autoApprove:false) is the security gate. */
-  async createSession(rawCode: string, ip: string | null, ack?: NoticeAcknowledgementDto, userAgent?: string | null) {
+  async createSession(
+    rawCode: string,
+    ip: string | null,
+    ack?: NoticeAcknowledgementDto,
+    userAgent?: string | null,
+    profile?: SelfRegisterProfileDto,
+  ) {
     const c = await this.effectiveConfig();
     this.assertConfigured(c);
 
@@ -106,7 +152,16 @@ export class DeployService {
 
     // Case-insensitive match so employees don't have to reproduce the exact casing
     // of their Employee ID (e.g. CSS0004 / css0004 both resolve).
-    const user = await this.prisma.user.findFirst({ where: { employeeCode: { equals: employeeCode, mode: 'insensitive' } } });
+    let user = await this.prisma.user.findFirst({ where: { employeeCode: { equals: employeeCode, mode: 'insensitive' } } });
+    const registerCode = user ? null : selfRegisterCode(employeeCode, c.selfRegister);
+    if (!user && registerCode) {
+      // First visit for an ID in the self-registration range: the employee fills in their own details.
+      // The device still waits for IT approval, which is where those details get checked.
+      if (!profile) {
+        throw new HttpException('Please enter your name and work email to register this Employee ID.', HttpStatus.PRECONDITION_REQUIRED);
+      }
+      user = await this.selfRegister(registerCode, profile, c, ip);
+    }
     if (!user) {
       await this.audit.log({
         category: 'AUTH', action: 'deploy.session.rejected', actorType: 'SYSTEM', actorName: employeeCode,
@@ -154,6 +209,33 @@ export class DeployService {
       instructions:
         'Download and run SecureEndpoint-Setup, or install the MSI with the command shown. Your device will register automatically and appear for admin approval.',
     };
+  }
+
+  /** Creates the EMPLOYEE account for a self-registered Employee ID. It has no password and cannot sign in to the console. */
+  private async selfRegister(employeeCode: string, profile: SelfRegisterProfileDto, c: EffectiveDeployConfig, ip: string | null) {
+    const email = profile.email.trim().toLowerCase();
+    if (c.allowedDomains.length && !c.allowedDomains.includes(this.domainOf(email))) {
+      throw new BadRequestException(`Use your company email address (${c.allowedDomains.map((d) => '@' + d).join(', ')}).`);
+    }
+    if (await this.prisma.user.findUnique({ where: { email } })) {
+      throw new BadRequestException('This email is already registered with another Employee ID. Please contact IT.');
+    }
+    const role = await this.prisma.role.findUniqueOrThrow({ where: { key: 'EMPLOYEE' } });
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        displayName: profile.displayName.trim(),
+        jobTitle: profile.jobTitle?.trim() || null,
+        employeeCode,
+        authProvider: 'LOCAL',
+        roleId: role.id,
+      },
+    });
+    await this.audit.log({
+      category: 'USER_ACTION', action: 'user.self_register', actorType: 'SYSTEM', actorName: 'install page',
+      resourceType: 'User', resourceId: user.id, ipAddress: ip, metadata: { employeeCode, email },
+    });
+    return user;
   }
 
   /** Find the employee by email, or provision one (role EMPLOYEE, provider IMAP). */
@@ -273,6 +355,7 @@ export class DeployService {
       imapHost: c.imapHost,
       imapPort: c.imapPort,
       imapSecure: c.imapSecure,
+      selfRegister: c.selfRegister,
       configured: c.enabled,
       installUrl: `${this.config.webUrl}/install`,
       agentDownloadUrl: this.msiUrl,
@@ -289,6 +372,13 @@ export class DeployService {
     if (dto.imapHost !== undefined) map[SETTING.imapHost] = dto.imapHost.trim();
     if (dto.imapPort !== undefined) map[SETTING.imapPort] = dto.imapPort;
     if (dto.imapSecure !== undefined) map[SETTING.imapSecure] = dto.imapSecure;
+    if (dto.selfRegister !== undefined) {
+      const r = dto.selfRegister;
+      if (r && r.to < r.from) throw new BadRequestException('The last Employee ID number must not be lower than the first.');
+      map[SETTING.selfRegisterPrefix] = r ? r.prefix.trim().toUpperCase() : '';
+      map[SETTING.selfRegisterFrom] = r ? r.from : 0;
+      map[SETTING.selfRegisterTo] = r ? r.to : 0;
+    }
     for (const [key, value] of Object.entries(map)) {
       await this.prisma.systemSetting.upsert({
         where: { key },

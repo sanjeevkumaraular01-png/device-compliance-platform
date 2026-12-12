@@ -1130,6 +1130,14 @@ export interface DeployConfig {
   agentDownloadUrl: string;
   /** Monitoring notice the employee must read and sign before installing (null = none published). */
   notice?: { version: number; title: string; body: string } | null;
+  /** Employee IDs that may self-register on first visit (null = off). */
+  selfRegister?: SelfRegisterRange | null;
+}
+
+export interface SelfRegisterRange {
+  prefix: string;
+  from: number;
+  to: number;
 }
 
 // ─────────────────────────────── HR ───────────────────────────────
@@ -1226,6 +1234,7 @@ export interface DeploySettings {
   imapHost: string | null;
   imapPort: number;
   imapSecure: boolean;
+  selfRegister: SelfRegisterRange | null;
   installUrl: string; // read-only link to /install
   agentDownloadUrl: string; // read-only MSI link
   configured: boolean; // true once the IMAP host is set
@@ -1239,6 +1248,7 @@ export interface DeploySettingsInput {
   imapHost?: string;
   imapPort?: number;
   imapSecure?: boolean;
+  selfRegister?: SelfRegisterRange | null;
 }
 
 // ─────────────────────────────── Workforce ───────────────────────────────

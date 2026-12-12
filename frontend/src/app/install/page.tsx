@@ -141,13 +141,20 @@ function useExpiryLabel(expiresAt: string | undefined): string | null {
 function SignInStep({
   companyName,
   notice,
+  selfRegister,
   onSuccess,
 }: {
   companyName: string;
   notice: DeployConfig["notice"];
+  selfRegister: DeployConfig["selfRegister"];
   onSuccess: (session: DeploySession) => void;
 }) {
   const [submitError, setSubmitError] = React.useState<React.ReactNode>(null);
+  // Set once the server says this Employee ID is new and needs the employee's own details (HTTP 428).
+  const [needsProfile, setNeedsProfile] = React.useState(false);
+  const [profile, setProfile] = React.useState({ displayName: "", email: "", jobTitle: "" });
+  const setP = (k: keyof typeof profile, v: string) => setProfile((p) => ({ ...p, [k]: v }));
+  const profileOk = profile.displayName.trim().length >= 2 && /^[^\s@]+@[^\s@]+$/.test(profile.email.trim());
   const [accepted, setAccepted] = React.useState(false);
   const [signedName, setSignedName] = React.useState("");
   const form = useForm<z.infer<typeof signInSchema>>({
@@ -162,17 +169,30 @@ function SignInStep({
       setSubmitError("Please read the monitoring notice, tick the box and type your full name to sign it.");
       return;
     }
+    if (needsProfile && !profileOk) {
+      setSubmitError("Enter your full name and your work email address.");
+      return;
+    }
     try {
       const session = await api.post<DeploySession>(
         "/deploy/session",
         {
           employeeCode: v.employeeCode,
           ...(notice ? { acknowledgement: { noticeVersion: notice.version, signedName: signedName.trim(), accepted } } : {}),
+          ...(needsProfile
+            ? { profile: { displayName: profile.displayName.trim(), email: profile.email.trim(), ...(profile.jobTitle.trim() ? { jobTitle: profile.jobTitle.trim() } : {}) } }
+            : {}),
         },
         { anonymous: true },
       );
       onSuccess(session);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 428) {
+        setNeedsProfile(true);
+        if (!profile.displayName && signedName.trim()) setP("displayName", signedName.trim());
+        setSubmitError(null);
+        return;
+      }
       setSubmitError(sessionErrorMessage(e));
     }
   });
@@ -210,20 +230,45 @@ function SignInStep({
           label="Employee ID"
           htmlFor="employeeCode"
           error={form.formState.errors.employeeCode?.message}
-          hint="The ID assigned to you by IT. Your device will register for admin approval."
+          hint={
+            selfRegister
+              ? `The ID assigned to you by IT (for example ${selfRegister.prefix}${selfRegister.from}). Your device will register for IT approval.`
+              : "The ID assigned to you by IT. Your device will register for admin approval."
+          }
         >
           <Input
             id="employeeCode"
             autoComplete="off"
-            placeholder="EMP-1001"
+            placeholder={selfRegister ? `${selfRegister.prefix}${selfRegister.from}` : "EMP-1001"}
             autoFocus
+            readOnly={needsProfile}
             aria-invalid={!!form.formState.errors.employeeCode || undefined}
             {...form.register("employeeCode")}
           />
         </Field>
+        {needsProfile && (
+          <div className="grid gap-3 rounded-md border border-primary/30 bg-primary/5 p-3">
+            <div>
+              <h2 className="text-sm font-semibold">First time with this Employee ID</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Enter your details once. IT checks them when approving your device.</p>
+            </div>
+            <Field label="Full name" htmlFor="reg-name">
+              <Input id="reg-name" autoComplete="name" value={profile.displayName} onChange={(e) => setP("displayName", e.target.value)} maxLength={200} autoFocus />
+            </Field>
+            <Field label="Work email" htmlFor="reg-email">
+              <Input id="reg-email" type="email" autoComplete="email" value={profile.email} onChange={(e) => setP("email", e.target.value)} maxLength={254} placeholder="name@company.com" />
+            </Field>
+            <Field label="Designation (optional)" htmlFor="reg-title">
+              <Input id="reg-title" autoComplete="organization-title" value={profile.jobTitle} onChange={(e) => setP("jobTitle", e.target.value)} maxLength={200} />
+            </Field>
+            <button type="button" className="justify-self-start text-xs text-muted-foreground underline" onClick={() => { setNeedsProfile(false); setSubmitError(null); }}>
+              Use a different Employee ID
+            </button>
+          </div>
+        )}
         <InlineError error={submitError} />
-        <Button type="submit" className="w-full" loading={form.formState.isSubmitting} disabled={!signatureOk}>
-          {notice ? "Sign and continue" : "Continue"}
+        <Button type="submit" className="w-full" loading={form.formState.isSubmitting} disabled={!signatureOk || (needsProfile && !profileOk)}>
+          {needsProfile ? "Register and continue" : notice ? "Sign and continue" : "Continue"}
         </Button>
       </form>
     </Panel>
@@ -443,6 +488,7 @@ export default function InstallPage() {
         <SignInStep
           companyName={config.data.companyName || "company"}
           notice={config.data.notice ?? null}
+          selfRegister={config.data.selfRegister ?? null}
           onSuccess={setSession}
         />
       ) : enrolled && status.data ? (

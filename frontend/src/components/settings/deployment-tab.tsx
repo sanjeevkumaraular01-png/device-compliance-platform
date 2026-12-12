@@ -16,15 +16,39 @@ import { useApiMutation } from "@/hooks/use-api-mutation";
 import { usePermission } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { DeploySettings, DeploySettingsInput } from "@/types/api";
+import type { DeploySettings, DeploySettingsInput, SelfRegisterRange } from "@/types/api";
 
 interface Draft {
   enabled: boolean;
   companyName: string;
+  regOn: boolean;
+  regPrefix: string;
+  regFrom: string;
+  regTo: string;
 }
 
 function toDraft(s: DeploySettings): Draft {
-  return { enabled: s.enabled, companyName: s.companyName ?? "" };
+  const r = s.selfRegister;
+  return {
+    enabled: s.enabled,
+    companyName: s.companyName ?? "",
+    regOn: !!r,
+    regPrefix: r?.prefix ?? "",
+    regFrom: r ? String(r.from) : "",
+    regTo: r ? String(r.to) : "",
+  };
+}
+
+/** The range the draft describes, or an error message when it is incomplete. */
+function draftRange(d: Draft): { range: SelfRegisterRange | null; error?: string } {
+  if (!d.regOn) return { range: null };
+  const prefix = d.regPrefix.trim().toUpperCase();
+  const from = Number(d.regFrom);
+  const to = Number(d.regTo);
+  if (!/^[A-Z][A-Z-]{0,15}$/.test(prefix)) return { range: null, error: "Prefix must be letters, for example WDC." };
+  if (!Number.isInteger(from) || from < 1 || !Number.isInteger(to) || to < 1) return { range: null, error: "Enter whole numbers for the first and last ID." };
+  if (to < from) return { range: null, error: "The last ID must not be lower than the first." };
+  return { range: { prefix, from, to } };
 }
 
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -77,8 +101,9 @@ export function DeploymentTab() {
   const d = draft!;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
 
-  const next: DeploySettingsInput = { enabled: d.enabled, companyName: d.companyName.trim() };
-  const current: DeploySettingsInput = { enabled: server.enabled, companyName: server.companyName ?? "" };
+  const reg = draftRange(d);
+  const next: DeploySettingsInput = { enabled: d.enabled, companyName: d.companyName.trim(), selfRegister: reg.range };
+  const current: DeploySettingsInput = { enabled: server.enabled, companyName: server.companyName ?? "", selfRegister: server.selfRegister ?? null };
   const dirty = !eq(next, current);
 
   const onSave = () => save.mutate(next);
@@ -115,6 +140,45 @@ export function DeploymentTab() {
               approval of every self-enrolled device is what secures the flow.
             </span>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Employee ID self-registration</CardTitle>
+          <CardDescription>
+            Let new employees register an Employee ID from a fixed range themselves. On their first visit to the install page they enter their name and
+            work email. Their device still waits for IT approval, so check those details before approving.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
+            <div className="grid gap-0.5">
+              <Label htmlFor="reg-on">Allow self-registration</Label>
+              <span className="text-xs text-muted-foreground">IDs outside the range still need a user created by IT.</span>
+            </div>
+            <Switch id="reg-on" checked={d.regOn} onCheckedChange={(v) => set("regOn", v)} />
+          </div>
+          {d.regOn && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Prefix" htmlFor="reg-prefix">
+                <Input id="reg-prefix" value={d.regPrefix} onChange={(e) => set("regPrefix", e.target.value)} placeholder="WDC" maxLength={16} />
+              </Field>
+              <Field label="First number" htmlFor="reg-from">
+                <Input id="reg-from" inputMode="numeric" value={d.regFrom} onChange={(e) => set("regFrom", e.target.value)} placeholder="101" />
+              </Field>
+              <Field label="Last number" htmlFor="reg-to">
+                <Input id="reg-to" inputMode="numeric" value={d.regTo} onChange={(e) => set("regTo", e.target.value)} placeholder="250" />
+              </Field>
+            </div>
+          )}
+          {d.regOn && reg.error && <p className="text-xs text-destructive">{reg.error}</p>}
+          {d.regOn && reg.range && (
+            <p className="text-xs text-muted-foreground">
+              Allowed: <span className="font-mono">{reg.range.prefix}{reg.range.from}</span> to <span className="font-mono">{reg.range.prefix}{reg.range.to}</span> (
+              {reg.range.to - reg.range.from + 1} IDs).
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -176,7 +240,7 @@ export function DeploymentTab() {
           <Button variant="outline" size="sm" onClick={() => setDraft(toDraft(server))} disabled={save.isPending}>
             Discard
           </Button>
-          <Button size="sm" onClick={onSave} loading={save.isPending} disabled={!dirty}>
+          <Button size="sm" onClick={onSave} loading={save.isPending} disabled={!dirty || (d.regOn && !!reg.error)}>
             {!save.isPending && <Save />} Save changes
           </Button>
         </div>

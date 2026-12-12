@@ -1,15 +1,30 @@
 import { BadRequestException, ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { DeployService } from './deploy.service';
+import { DeployService, selfRegisterCode } from './deploy.service';
 
 type Notice = { version: number; title: string; body: string };
 
 function makeService(
-  over: Partial<{ user: unknown; enabled: boolean; notice: Notice | null; apiPublicUrl: string }> = {},
+  over: Partial<{
+    user: unknown;
+    enabled: boolean;
+    notice: Notice | null;
+    apiPublicUrl: string;
+    settings: Record<string, unknown>;
+    emailTaken: boolean;
+  }> = {},
 ) {
   const tokens: Record<string, unknown> = {};
   const prisma = {
-    systemSetting: { findMany: jest.fn(async () => []), upsert: jest.fn() },
-    user: { findFirst: jest.fn(async () => over.user ?? null) },
+    systemSetting: {
+      findMany: jest.fn(async () => Object.entries(over.settings ?? {}).map(([key, value]) => ({ key, value }))),
+      upsert: jest.fn(),
+    },
+    user: {
+      findFirst: jest.fn(async () => over.user ?? null),
+      findUnique: jest.fn(async () => (over.emailTaken ? { id: 'other' } : null)),
+      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'u-new', isActive: true, departmentId: null, ...data })),
+    },
+    role: { findUniqueOrThrow: jest.fn(async () => ({ id: 'role-emp' })) },
     enrollmentToken: {
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const row = { id: 'tok-1', usedCount: 0, revokedAt: null, maxUses: 1, createdAt: new Date(), ...data };
@@ -161,5 +176,63 @@ describe('DeployService (Employee ID self-enrollment)', () => {
     const s = await svc.status(res.deployToken);
     expect(s.state).toBe('ENROLLED_PENDING_APPROVAL');
     expect(s.device?.name).toBe('DESKTOP-ABC');
+  });
+});
+
+const WDC = { 'deploy.selfRegisterPrefix': 'WDC', 'deploy.selfRegisterFrom': 101, 'deploy.selfRegisterTo': 250 };
+const PROFILE = { displayName: 'Ravi Kumar', email: 'Ravi@Acme.com', jobTitle: 'Accountant' };
+
+describe('selfRegisterCode', () => {
+  const range = { prefix: 'WDC', from: 101, to: 250 };
+  it.each([
+    ['WDC101', 'WDC101'],
+    ['wdc 250', 'WDC250'],
+    ['WDC0105', 'WDC105'],
+  ])('accepts %s as %s', (raw, want) => expect(selfRegisterCode(raw, range)).toBe(want));
+  it.each(['WDC100', 'WDC251', 'ABC150', 'WDC', 'WDC12a', 'WDC-150'])('rejects %s', (raw) => expect(selfRegisterCode(raw, range)).toBeNull());
+  it('is off without a range', () => expect(selfRegisterCode('WDC150', null)).toBeNull());
+});
+
+describe('DeployService self-registration', () => {
+  it('asks for details (428) on a first visit with an ID in the range, and creates nothing', async () => {
+    const { svc, prisma } = makeService({ settings: WDC });
+    await expect(svc.createSession('WDC150', null)).rejects.toMatchObject({ status: 428 });
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(prisma.enrollmentToken.create).not.toHaveBeenCalled();
+  });
+
+  it('creates an EMPLOYEE without a password and issues an approval-gated token', async () => {
+    const { svc, prisma, audit } = makeService({ settings: WDC });
+    const res = await svc.createSession('wdc150', '1.1.1.1', undefined, null, PROFILE);
+    const data = (prisma.user.create as jest.Mock).mock.calls[0][0].data;
+    expect(data).toMatchObject({ employeeCode: 'WDC150', email: 'ravi@acme.com', displayName: 'Ravi Kumar', roleId: 'role-emp' });
+    expect(data.passwordHash).toBeUndefined();
+    expect((prisma.enrollmentToken.create as jest.Mock).mock.calls[0][0].data).toMatchObject({ autoApprove: false, assignToUserId: 'u-new' });
+    expect(res.employee.email).toBe('ravi@acme.com');
+    expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'user.self_register' }));
+  });
+
+  it('still rejects an unknown ID outside the range', async () => {
+    const { svc, prisma } = makeService({ settings: WDC });
+    await expect(svc.createSession('WDC251', null, undefined, null, PROFILE)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('never overwrites an existing employee with the submitted details', async () => {
+    const { svc, prisma } = makeService({ settings: WDC, user: { ...JANE, employeeCode: 'WDC150' } });
+    await svc.createSession('WDC150', null, undefined, null, PROFILE);
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses an email that already belongs to someone else', async () => {
+    const { svc, prisma } = makeService({ settings: WDC, emailTaken: true });
+    await expect(svc.createSession('WDC150', null, undefined, null, PROFILE)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('enforces the allowed company email domains when configured', async () => {
+    const { svc, prisma } = makeService({ settings: { ...WDC, 'deploy.allowedDomains': ['webyne.com'] } });
+    await expect(svc.createSession('WDC150', null, undefined, null, PROFILE)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.user.create).not.toHaveBeenCalled();
   });
 });
