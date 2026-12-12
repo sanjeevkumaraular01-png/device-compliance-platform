@@ -355,17 +355,20 @@ model User {
   activitySegments ActivitySegment[]
   activityHourly   ActivityHourly[]
   screenshots      Screenshot[]
-  ownedProjects    Project[]         @relation("ProjectOwner")
-  assignedTasks    WorkTask[]        @relation("TaskAssignee")
-  createdTasks     WorkTask[]        @relation("TaskCreator")
+  ownedProjects    Project[]               @relation("ProjectOwner")
+  assignedTasks    WorkTask[]              @relation("TaskAssignee")
+  createdTasks     WorkTask[]              @relation("TaskCreator")
   timeEntries      TimeEntry[]
-  dailyReports     DailyWorkReport[] @relation("ReportAuthor")
-  reviewedReports  DailyWorkReport[] @relation("ReportReviewer")
+  dailyReports     DailyWorkReport[]       @relation("ReportAuthor")
+  reviewedReports  DailyWorkReport[]       @relation("ReportReviewer")
   aiInsights       AiInsight[]
-  workAlerts       Alert[]           @relation("AlertSubjectUser")
-  directReports    User[]            @relation("UserManager")
+  workAlerts       Alert[]                 @relation("AlertSubjectUser")
+  directReports    User[]                  @relation("UserManager")
   acknowledgements PolicyAcknowledgement[]
-  noticesAuthored  MonitoringNotice[] @relation("NoticeAuthor")
+  noticesAuthored  MonitoringNotice[]      @relation("NoticeAuthor")
+  privacyRequests  PrivacyRequest[]        @relation("PrivacyRequester")
+  privacyHandled   PrivacyRequest[]        @relation("PrivacyHandler")
+  breachesReported DataBreach[]            @relation("BreachReporter")
 
   @@unique([authProvider, externalId])
   @@index([roleId])
@@ -1090,6 +1093,74 @@ model PolicyAcknowledgement {
   @@unique([userId, noticeVersion])
   @@index([noticeVersion])
   @@map("policy_acknowledgements")
+}
+
+// ─────────────────────── Privacy (DPDP Act 2023) ───────────────────────
+
+enum PrivacyRequestType {
+  ACCESS // summary / copy of my personal data
+  CORRECTION // correct or complete my data
+  ERASURE // erase my data once the purpose is served
+  GRIEVANCE // complaint to the Grievance Officer
+  CONSENT_WITHDRAWAL
+  NOMINATION // nominate someone to act on my behalf
+}
+
+enum PrivacyRequestStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+// A Data Principal request under the DPDP Act (sections 11-14).
+model PrivacyRequest {
+  id          String               @id @default(uuid()) @db.Uuid
+  userId      String               @map("user_id") @db.Uuid
+  user        User                 @relation("PrivacyRequester", fields: [userId], references: [id], onDelete: Cascade)
+  type        PrivacyRequestType
+  details     String
+  status      PrivacyRequestStatus @default(OPEN)
+  dueAt       DateTime             @map("due_at")
+  response    String?
+  handledById String?              @map("handled_by_id") @db.Uuid
+  handledBy   User?                @relation("PrivacyHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  closedAt    DateTime?            @map("closed_at")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  @@index([status, dueAt])
+  @@index([userId])
+  @@map("privacy_requests")
+}
+
+enum BreachStatus {
+  OPEN
+  CONTAINED
+  CLOSED
+}
+
+// Personal data breach register: the Data Protection Board must be told within 72 hours.
+model DataBreach {
+  id                   String       @id @default(uuid()) @db.Uuid
+  title                String
+  description          String
+  discoveredAt         DateTime     @map("discovered_at")
+  occurredAt           DateTime?    @map("occurred_at")
+  dataCategories       String[]     @map("data_categories")
+  affectedCount        Int?         @map("affected_count")
+  status               BreachStatus @default(OPEN)
+  actionsTaken         String?      @map("actions_taken")
+  boardNotifiedAt      DateTime?    @map("board_notified_at")
+  principalsNotifiedAt DateTime?    @map("principals_notified_at")
+  reportedById         String?      @map("reported_by_id") @db.Uuid
+  reportedBy           User?        @relation("BreachReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+
+  @@index([status, discoveredAt])
+  @@map("data_breaches")
 }
 
 model SystemSetting {

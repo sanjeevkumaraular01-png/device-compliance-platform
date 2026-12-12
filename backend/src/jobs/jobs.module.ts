@@ -11,6 +11,8 @@ import { QUEUE_MAINTENANCE, QUEUE_WORKFORCE } from '../queues/queues';
 import { AppConfigService } from '../config/app-config.service';
 import { WorkforceModule } from '../workforce/workforce.module';
 import { AiModule } from '../ai/ai.module';
+import { PrivacyModule } from '../privacy/privacy.module';
+import { PrivacyService } from '../privacy/privacy.service';
 import { WorkforceProcessor, WORKFORCE_SCHEDULES } from './workforce.processor';
 import { DemoWorkforceActivity } from './demo-workforce';
 
@@ -23,6 +25,7 @@ const SCHEDULES: Schedule[] = [
   { key: 'warranty-refresh', pattern: '15 1 * * *' },
   { key: 'nightly-compliance', pattern: '0 2 * * *' },
   { key: 'reports-purge', pattern: '30 3 * * *' },
+  { key: 'privacy-retention', pattern: '45 3 * * *' },
 ];
 
 /** Demo installs only: see MaintenanceProcessor.demoActivity. */
@@ -50,6 +53,7 @@ export class JobsScheduler implements OnApplicationBootstrap {
     }
     // Turning demo mode off must stop the simulated check-ins.
     if (!this.config.demoActivity) await this.queue.removeJobScheduler(DEMO_ACTIVITY.key);
+    let workforceRegistered = 0;
     for (const s of WORKFORCE_SCHEDULES) {
       // Workforce off: stop its jobs (they may still be registered in Redis from before),
       // but keep purging screenshots so data already collected still ages out.
@@ -62,9 +66,10 @@ export class JobsScheduler implements OnApplicationBootstrap {
         s.pattern ? { pattern: s.pattern, tz: 'UTC' } : { every: s.every! },
         { name: s.key, data: {}, opts: { removeOnComplete: 50, removeOnFail: 100 } },
       );
+      workforceRegistered++;
     }
     this.logger.log(
-      `Registered ${schedules.length} maintenance + ${WORKFORCE_SCHEDULES.length} workforce schedules${this.config.demoActivity ? ' (demo activity on)' : ''}`,
+      `Registered ${schedules.length} maintenance + ${workforceRegistered} workforce schedules${this.config.demoActivity ? ' (demo activity on)' : ''}`,
     );
   }
 }
@@ -81,6 +86,7 @@ export class MaintenanceProcessor extends WorkerHost {
     private readonly settings: SettingsService,
     private readonly reports: ReportsService,
     private readonly demoWorkforce: DemoWorkforceActivity,
+    private readonly privacy: PrivacyService,
   ) {
     super();
   }
@@ -101,6 +107,8 @@ export class MaintenanceProcessor extends WorkerHost {
         const days = (await this.settings.get<number>('reportRetentionDays')) ?? 30;
         return { purged: await this.reports.purgeOld(days) };
       }
+      case 'privacy-retention':
+        return this.privacy.applyRetention();
       case DEMO_ACTIVITY.key:
         return this.demoActivity();
       default:
@@ -183,7 +191,7 @@ export class MaintenanceProcessor extends WorkerHost {
 }
 
 @Module({
-  imports: [WorkforceModule, AiModule],
+  imports: [WorkforceModule, AiModule, PrivacyModule],
   providers: [JobsScheduler, MaintenanceProcessor, WorkforceProcessor, DemoWorkforceActivity],
 })
 export class JobsModule {}

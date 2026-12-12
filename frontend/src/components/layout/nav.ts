@@ -28,6 +28,8 @@ import {
   Users,
   IdCard,
   Wrench,
+  Scale,
+  FileLock2,
 } from "lucide-react";
 import type { RoleKey } from "@/types/api";
 import { WORKFORCE_ENABLED } from "@/lib/features";
@@ -160,6 +162,14 @@ const ALL_GROUPS: NavGroup[] = [
       { title: "Users", href: "/users", icon: Users, permissions: ["users:read"], keywords: ["accounts", "people"] },
       { title: "Departments", href: "/departments", icon: Building2, permissions: ["users:read"], keywords: ["teams", "org"] },
       { title: "Roles", href: "/roles", icon: KeyRound, permissions: ["users:read", "roles:write"], keywords: ["permissions", "rbac"] },
+      {
+        title: "Privacy (DPDP)",
+        href: "/privacy",
+        icon: Scale,
+        permissions: ["privacy:manage"],
+        keywords: ["dpdp", "data protection", "gdpr", "grievance", "breach", "erasure", "retention", "consent", "data principal"],
+      },
+      { title: "My Privacy", href: "/my-privacy", icon: FileLock2, permissions: [], keywords: ["my data", "download my data", "dpdp", "grievance", "privacy request"] },
       { title: "Settings", href: "/settings", icon: Settings, permissions: [], keywords: ["profile", "mfa", "sessions", "ip"] },
     ],
   },

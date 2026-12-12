@@ -29,6 +29,8 @@ export const PERMISSIONS = [
   'roles:write',
   'settings:write',
   'dashboard:read',
+  // Privacy (DPDP Act): data-principal requests, breach register, retention
+  'privacy:manage',
   // Workforce module (docs/WORKFORCE.md)
   'workforce:self',
   'workforce:read',
@@ -73,6 +75,7 @@ const MATRIX: Record<Permission, string[]> = {
   'roles:write': [S],
   'settings:write': [S, SE],
   'dashboard:read': [S, SE, C, I, D, E, A, H],
+  'privacy:manage': [S, SE, C],
   'workforce:self': [S, SE, C, I, D, E, A, H],
   'workforce:read': [S, C, D, A, H],
   // IT_ADMIN: policies + app/website categories only (enforced in the workforce service layer)

@@ -1819,3 +1819,72 @@ export interface HrmsSettings {
   authHeaderSet?: boolean;
   sendDailyAt: string;
 }
+
+// ── Privacy (DPDP Act 2023) ──
+
+export type PrivacyRequestType = "ACCESS" | "CORRECTION" | "ERASURE" | "GRIEVANCE" | "CONSENT_WITHDRAWAL" | "NOMINATION";
+export type PrivacyRequestStatus = "OPEN" | "IN_PROGRESS" | "COMPLETED" | "REJECTED" | "CANCELLED";
+export type BreachStatus = "OPEN" | "CONTAINED" | "CLOSED";
+export type BoardNoticeState = "NOTIFIED" | "DUE" | "OVERDUE";
+
+export interface PrivacyRequest {
+  id: string;
+  type: PrivacyRequestType;
+  details: string;
+  status: PrivacyRequestStatus;
+  dueAt: string;
+  response: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user: { id: string; displayName: string; email: string; employeeCode: string | null; isActive: boolean };
+  handledBy: { id: string; displayName: string } | null;
+}
+
+export interface DataBreach {
+  id: string;
+  title: string;
+  description: string;
+  discoveredAt: string;
+  occurredAt: string | null;
+  dataCategories: string[];
+  affectedCount: number | null;
+  status: BreachStatus;
+  actionsTaken: string | null;
+  boardNotifiedAt: string | null;
+  principalsNotifiedAt: string | null;
+  reportedBy: { id: string; displayName: string } | null;
+  createdAt: string;
+  boardDeadline: string;
+  boardNotice: BoardNoticeState;
+}
+
+export interface PrivacySettings {
+  grievanceOfficer: { name: string; email: string; phone?: string };
+  responseDays: number;
+  retention: { loginHistoryDays: number; usbEventDays: number; closedRequestDays: number };
+}
+
+export interface PrivacySummary {
+  requests: { open: number; overdue: number; closedLast30Days: number };
+  breaches: { open: number; boardNotNotified: number };
+  consent: { noticeVersion: number | null; activeUsers: number; signedCurrent: number };
+  grievanceOfficerSet: boolean;
+  retention: PrivacySettings["retention"];
+}
+
+export interface DataInventoryItem {
+  category: string;
+  items: string;
+  purpose: string;
+  source: string;
+}
+
+export interface MyPrivacy {
+  grievanceOfficer: PrivacySettings["grievanceOfficer"];
+  responseDays: number;
+  inventory: DataInventoryItem[];
+  counts: { devices: number; signIns: number; usbRequests: number; acknowledgements: number };
+  retention: PrivacySettings["retention"];
+  requests: PrivacyRequest[];
+}
