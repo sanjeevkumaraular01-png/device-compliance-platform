@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, GoneException, HttpCode, Param, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
@@ -8,6 +8,7 @@ import { clientIp } from '../common/request-context';
 import type { AgentDevice } from '../common/types';
 import { AgentReportDto, CommandResultDto, EnrollDto, HeartbeatDto, RenewCertificateDto, SoftwareEventsDto, UsbEventsDto } from './agent.dto';
 import { AgentService } from './agent.service';
+import { AppConfigService } from '../config/app-config.service';
 import { WorkforceIngestService } from '../workforce/ingest.service';
 import { MAX_SCREENSHOT_BYTES, ScreenshotsService, UploadedImage } from '../workforce/screenshots.service';
 import { AgentActivityDto, AgentScreenshotDto } from '../workforce/workforce.dto';
@@ -20,6 +21,7 @@ export class AgentController {
     private readonly agent: AgentService,
     private readonly workforce: WorkforceIngestService,
     private readonly screenshots: ScreenshotsService,
+    private readonly config: AppConfigService,
   ) {}
 
   @Post('enroll')
@@ -96,6 +98,8 @@ export class AgentController {
   @SkipThrottle()
   @HttpCode(200)
   activity(@CurrentDevice() device: AgentDevice, @Body() dto: AgentActivityDto) {
+    // Workforce off: acknowledge and discard, so an older agent does not keep retrying the batch.
+    if (!this.config.workforceEnabled) return { accepted: 0, disabled: true };
     return this.workforce.ingestActivity(device, dto);
   }
 
@@ -119,6 +123,7 @@ export class AgentController {
   })
   @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_SCREENSHOT_BYTES, files: 1, fields: 20 } }))
   uploadScreenshot(@CurrentDevice() device: AgentDevice, @Body() dto: AgentScreenshotDto, @UploadedFile() file: UploadedImage | undefined) {
+    if (!this.config.workforceEnabled) throw new GoneException('Workforce features are turned off on this server');
     return this.screenshots.upload(device, dto, file);
   }
 }

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { WorkforceEnabledGuard } from '../common/guards/workforce-enabled.guard';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequirePermissions } from '../common/decorators';
 import type { AuthUser } from '../common/types';
@@ -7,6 +8,7 @@ import { DailyReportQueryDto, ReviewDailyReportDto, SaveDailyReportDto, SubmitDa
 
 @ApiTags('daily-reports')
 @ApiBearerAuth()
+@UseGuards(WorkforceEnabledGuard)
 @Controller('daily-reports')
 export class DailyReportsController {
   constructor(private readonly reports: DailyReportsService) {}

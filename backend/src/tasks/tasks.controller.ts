@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { WorkforceEnabledGuard } from '../common/guards/workforce-enabled.guard';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Public, RequirePermissions, SkipIpRestriction } from '../common/decorators';
 import type { AuthUser } from '../common/types';
@@ -17,6 +18,7 @@ import {
 
 @ApiTags('projects')
 @ApiBearerAuth()
+@UseGuards(WorkforceEnabledGuard)
 @Controller('projects')
 export class ProjectsController {
   constructor(private readonly tasks: TasksService) {}
@@ -55,6 +57,7 @@ export class ProjectsController {
 
 @ApiTags('tasks')
 @ApiBearerAuth()
+@UseGuards(WorkforceEnabledGuard)
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}

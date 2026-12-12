@@ -39,6 +39,8 @@ export class AppConfigService {
   get isProduction() { return this.nodeEnv === 'production'; }
   /** Swagger UI at /api/docs: on outside production; opt back in with SWAGGER_ENABLED=true. */
   get swaggerEnabled() { return this.bool('SWAGGER_ENABLED', !this.isProduction); }
+  /** Workforce features (activity tracking, attendance, tasks, daily reports, AI insights). Off unless WORKFORCE_ENABLED=true. */
+  get workforceEnabled() { return this.bool('WORKFORCE_ENABLED', false); }
   get port() { return this.num('PORT', 4000); }
   get logLevel() { return this.str('LOG_LEVEL', 'info'); }
   get databaseUrl() { return this.str('DATABASE_URL'); }

@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { WorkforceEnabledGuard } from '../common/guards/workforce-enabled.guard';
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CurrentUser, RequirePermissions } from '../common/decorators';
@@ -36,6 +37,7 @@ import {
 /** Live dashboard, My Day, employee day/timeline/apps, clock (docs/WORKFORCE.md). */
 @ApiTags('workforce')
 @ApiBearerAuth()
+@UseGuards(WorkforceEnabledGuard)
 @Controller('workforce')
 export class WorkforceController {
   constructor(
@@ -92,6 +94,7 @@ export class WorkforceController {
 
 @ApiTags('workforce-attendance')
 @ApiBearerAuth()
+@UseGuards(WorkforceEnabledGuard)
 @Controller('workforce')
 export class WorkforceAttendanceController {
   constructor(private readonly attendance: AttendanceService) {}
@@ -154,6 +157,7 @@ export class WorkforceAttendanceController {
 
 @ApiTags('workforce-settings')
 @ApiBearerAuth()
+@UseGuards(WorkforceEnabledGuard)
 @Controller('workforce')
 @RequirePermissions('workforce:manage')
 export class WorkforceSettingsController {

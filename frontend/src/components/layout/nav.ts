@@ -30,6 +30,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { RoleKey } from "@/types/api";
+import { WORKFORCE_ENABLED } from "@/lib/features";
 
 export interface NavItem {
   title: string;
@@ -48,7 +49,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-export const NAV: NavGroup[] = [
+const ALL_GROUPS: NavGroup[] = [
   {
     label: "Overview",
     items: [{ title: "Dashboard", href: "/dashboard", icon: LayoutDashboard, permissions: ["dashboard:read"], keywords: ["home", "kpi"] }],
@@ -163,6 +164,9 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+/** The Workforce group is left out when that feature set is turned off. */
+export const NAV: NavGroup[] = ALL_GROUPS.filter((g) => WORKFORCE_ENABLED || g.label !== "Workforce");
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
 

@@ -13,6 +13,7 @@ import { EmptyState, ErrorState } from "@/components/common/states";
 import { KeyValueGrid, Mono, RelativeTime } from "@/components/common/misc";
 import { useApiMutation } from "@/hooks/use-api-mutation";
 import { useAuth } from "@/lib/auth";
+import { WORKFORCE_ENABLED } from "@/lib/features";
 import { api } from "@/lib/api";
 import { alertStatusMeta, deliveryStatusMeta, toneDot, type Tone } from "@/lib/status";
 import { formatDateTime, formatNumber, humanize } from "@/lib/format";
@@ -107,7 +108,7 @@ export function AlertDetailSheet({ alertId, onOpenChange }: { alertId: string | 
                     ? [
                         {
                           label: "Employee",
-                          value: can("workforce:read") ? (
+                          value: WORKFORCE_ENABLED && can("workforce:read") ? (
                             <Link href={`/workforce/people/${a.subjectUserId}`} className="font-medium hover:text-primary hover:underline">
                               {a.subjectUser?.displayName ?? "Employee"}
                             </Link>

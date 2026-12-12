@@ -51,6 +51,12 @@ export class JobsScheduler implements OnApplicationBootstrap {
     // Turning demo mode off must stop the simulated check-ins.
     if (!this.config.demoActivity) await this.queue.removeJobScheduler(DEMO_ACTIVITY.key);
     for (const s of WORKFORCE_SCHEDULES) {
+      // Workforce off: stop its jobs (they may still be registered in Redis from before),
+      // but keep purging screenshots so data already collected still ages out.
+      if (!this.config.workforceEnabled && s.key !== 'screenshots-purge') {
+        await this.workforceQueue.removeJobScheduler(s.key);
+        continue;
+      }
       await this.workforceQueue.upsertJobScheduler(
         s.key,
         s.pattern ? { pattern: s.pattern, tz: 'UTC' } : { every: s.every! },

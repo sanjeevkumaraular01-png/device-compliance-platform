@@ -22,6 +22,7 @@ import { randomToken, safeEqual, sha256Hex } from '../common/crypto.service';
 import { toJsonSafe } from '../common/utils/canonical-json';
 import { generateAssetId } from '../devices/devices.service';
 import type { AgentDevice } from '../common/types';
+import { AppConfigService } from '../config/app-config.service';
 import {
   AgentReportDto,
   CommandResultDto,
@@ -52,11 +53,14 @@ export class AgentService {
     private readonly ca: CaService,
     private readonly metrics: MetricsService,
     private readonly workforce: WorkforceIngestService,
+    private readonly config: AppConfigService,
   ) {}
 
   /** Device policy + the workforce block (docs/WORKFORCE.md). Workforce errors never break check-ins. */
   private async agentPolicy(device: { id: string; departmentId: string | null; assignedUserId: string | null; platform: AgentDevice['platform']; policyId: string | null }, loggedInUser?: string | null): Promise<AgentPolicy> {
     const policy = await this.policies.buildAgentPolicy(device);
+    // Workforce off: agents get no workforce block, so they collect no activity or screenshots.
+    if (!this.config.workforceEnabled) return { ...policy, workforce: null };
     const workforce = await this.workforce.buildAgentWorkforce(device, loggedInUser).catch((e) => {
       this.logger.warn(`workforce policy for device ${device.id} failed: ${(e as Error).message}`);
       return null;

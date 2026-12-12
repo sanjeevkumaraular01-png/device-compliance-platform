@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useApiMutation } from "@/hooks/use-api-mutation";
 import { useAuth } from "@/lib/auth";
+import { WORKFORCE_ENABLED } from "@/lib/features";
 import { api } from "@/lib/api";
 import { alertSeverityMeta, alertStatusMeta } from "@/lib/status";
 import { formatDateTime, formatNumber, humanize } from "@/lib/format";
@@ -24,7 +25,7 @@ const SEVERITY_DESC = [...ALERT_SEVERITIES].reverse();
 export function AlertsTab() {
   const { can } = useAuth();
   const canWrite = can("alerts:write");
-  const canWorkforce = can("workforce:read");
+  const canWorkforce = WORKFORCE_ENABLED && can("workforce:read");
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category");
   const list = useListQuery<Alert>("alerts", "/alerts", {

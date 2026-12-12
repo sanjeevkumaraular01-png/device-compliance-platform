@@ -15,6 +15,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { ALL_NAV_ITEMS, isNavVisible, navLabel } from "@/components/layout/nav";
+import { WORKFORCE_ENABLED } from "@/lib/features";
 import { useAuth } from "@/lib/auth";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useDeviceSearch } from "@/hooks/use-lookups";
@@ -47,7 +48,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   });
 
   const workforceActions = (
-    can("workforce:self")
+    WORKFORCE_ENABLED && can("workforce:self")
       ? [
           { id: "wf-report", label: "Write today's daily report", href: "/workforce/reports", icon: ClipboardList, keywords: "daily report eod end of day submit" },
           { id: "wf-timer", label: "Start a task timer", href: "/workforce/tasks", icon: Timer, keywords: "timer task time tracking start stop" },
