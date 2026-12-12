@@ -4,12 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ChevronDown, Download, FileCheck2, Laptop, Plus, ScrollText, Send } from "lucide-react";
+import { AlertTriangle, ChevronDown, Download, FileCheck2, Laptop, Plus, ScrollText, Send, ShieldCheck, ShieldX } from "lucide-react";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/components/data-table/data-table";
 import { ClearFiltersButton, FilterSelect, enumOptions } from "@/components/data-table/filters";
 import { PageHeader } from "@/components/common/page-header";
+import { SummaryTile } from "@/components/common/summary-tile";
 import { ComplianceBadge, RiskBadge, StatusBadge } from "@/components/common/status-badges";
 import { ScoreRing } from "@/components/common/score-ring";
 import { OsIcon } from "@/components/common/os-icon";
@@ -38,6 +39,7 @@ import {
   OS_PLATFORMS,
   RISK_LEVELS,
   type CommandType,
+  type DashboardSummary,
   type Device,
 } from "@/types/api";
 import { AddDeviceDialog, AssignPolicyDialog } from "@/components/devices/device-dialogs";
@@ -69,6 +71,15 @@ export function DevicesList() {
   const bulkEnabled = !isEmployee && (canCommand || canEvaluate || canAssignPolicy);
 
   const [addOpen, setAddOpen] = React.useState(false);
+
+  // Fleet counts reuse the dashboard summary (same row scope as this list).
+  const showSummary = !isEmployee && can("dashboard:read");
+  const summary = useQuery({
+    queryKey: ["dashboard", "summary"],
+    queryFn: ({ signal }) => api.get<DashboardSummary>("/dashboard/summary", undefined, { signal }),
+    enabled: showSummary,
+  });
+  const s = summary.data;
 
   const columns = React.useMemo<ColumnDef<Device, unknown>[]>(
     () => [
@@ -272,6 +283,26 @@ export function DevicesList() {
           ) : undefined
         }
       />
+
+      {showSummary && (
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryTile icon={Laptop} label="Managed devices" value={s?.totalDevices} hint={s ? `${s.onlineDevices} online now` : undefined} />
+          <SummaryTile
+            icon={ShieldCheck}
+            label="Compliant"
+            value={s?.compliantDevices}
+            hint={s ? `${Math.round(s.complianceRate)}% of evaluated · ${s.unknownDevices} not evaluated` : undefined}
+          />
+          <SummaryTile icon={ShieldX} label="Non-compliant" value={s?.nonCompliantDevices} hint="Open a device to see why" warn={!!s?.nonCompliantDevices} />
+          <SummaryTile
+            icon={AlertTriangle}
+            label="High or critical risk"
+            value={s ? s.criticalRisks + s.highRisks : undefined}
+            hint={s ? `${s.criticalRisks} critical` : undefined}
+            warn={!!s && s.criticalRisks + s.highRisks > 0}
+          />
+        </div>
+      )}
 
       <DataTable
         columns={columns}
