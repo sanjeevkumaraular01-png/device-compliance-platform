@@ -524,6 +524,8 @@ export interface DevicePolicy {
   screenLockTimeoutSec: number;
   requirePasswordOnWake: boolean;
   screenSaverEnforced: boolean;
+  /** Domains the agent blocks in Chrome, Edge and Firefox (subdomains included). */
+  blockedWebsites: string[];
   checkinIntervalSec: number;
   inventoryIntervalSec: number;
   extraSettings: Record<string, unknown>;

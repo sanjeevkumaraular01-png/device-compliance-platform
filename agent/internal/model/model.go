@@ -350,10 +350,17 @@ type AgentPolicy struct {
 	Security             SecurityPolicy   `json:"security"`
 	Updates              UpdatesPolicy    `json:"updates"`
 	ScreenLock           ScreenLockPolicy `json:"screenLock"`
+	Websites             WebsitePolicy    `json:"websites"`
 	CheckinIntervalSec   int              `json:"checkinIntervalSec"`
 	InventoryIntervalSec int              `json:"inventoryIntervalSec"`
 	// Workforce is nil when activity tracking is off for this device/user.
 	Workforce *WorkforcePolicy `json:"workforce,omitempty"`
+}
+
+// WebsitePolicy lists domains blocked in Chrome, Edge and Firefox (subdomains
+// included). An empty list removes the blocks the agent set earlier.
+type WebsitePolicy struct {
+	Blocked []string `json:"blocked"`
 }
 
 // WorkforcePolicy controls activity tracking (docs/WORKFORCE.md). Privacy rules:

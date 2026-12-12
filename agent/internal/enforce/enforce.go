@@ -41,6 +41,8 @@ func Apply(ctx context.Context, log *slog.Logger, pol *model.AgentPolicy, sec *m
 			log.Debug("policy already satisfied", attrs...)
 		}
 	}
+	// Always applied: an empty list clears the blocks set by an earlier policy.
+	add(websites(ctx, log, pol.Websites.Blocked))
 	if pol.ScreenLock.Enabled {
 		add(screenLock(ctx, log, pol.ScreenLock))
 	}

@@ -28,9 +28,35 @@ export const POLICY_DEFAULTS: PolicyEditable = {
   screenLockTimeoutSec: 300,
   requirePasswordOnWake: true,
   screenSaverEnforced: true,
+  blockedWebsites: [],
   checkinIntervalSec: 300,
   inventoryIntervalSec: 3600,
 };
+
+/** Preset offered in the policy editor: video, social, music and game sites. */
+export const ENTERTAINMENT_WEBSITES = [
+  "youtube.com", "youtu.be", "netflix.com", "primevideo.com", "hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in",
+  "instagram.com", "facebook.com", "x.com", "twitter.com", "snapchat.com", "reddit.com", "sharechat.com", "moj.app",
+  "spotify.com", "gaana.com", "jiosaavn.com", "wynk.in",
+  "poki.com", "miniclip.com", "crazygames.com",
+];
+
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+
+/** One domain per line (commas also split) -> trimmed, lower-cased, www.-less, de-duplicated list. */
+export function parseWebsites(text: string): string[] {
+  const seen = new Set<string>();
+  for (const raw of text.split(/[\n,]+/)) {
+    const d = raw.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    if (d) seen.add(d);
+  }
+  return [...seen];
+}
+
+/** The first entry that is not a bare domain (e.g. a URL), or null. */
+export function invalidWebsite(list: string[]): string | null {
+  return list.find((d) => !DOMAIN_RE.test(d)) ?? null;
+}
 
 export const EDITABLE_KEYS = Object.keys(POLICY_DEFAULTS) as (keyof PolicyEditable)[];
 

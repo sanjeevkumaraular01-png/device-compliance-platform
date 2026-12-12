@@ -8,11 +8,15 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
+
+/** A bare domain (subdomains are blocked with it): youtube.com, m.facebook.com. */
+export const WEBSITE_DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 export class CreatePolicyDto {
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(120) name: string;
@@ -39,6 +43,14 @@ export class CreatePolicyDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(30) @Max(86400) screenLockTimeoutSec?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() requirePasswordOnWake?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() screenSaverEnforced?: boolean;
+  @ApiPropertyOptional({ type: [String], example: ['youtube.com', 'netflix.com'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(253, { each: true })
+  @Matches(WEBSITE_DOMAIN_RE, { each: true, message: 'Each blocked website must be a domain like youtube.com (no http:// or paths)' })
+  blockedWebsites?: string[];
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(30) @Max(86400) checkinIntervalSec?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(300) @Max(604800) inventoryIntervalSec?: number;
   @ApiPropertyOptional({ type: Object }) @IsOptional() @IsObject() extraSettings?: Record<string, unknown>;

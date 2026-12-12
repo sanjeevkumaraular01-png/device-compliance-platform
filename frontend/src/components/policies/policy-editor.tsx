@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Controller, useForm, useWatch, type Control } from "react-hook-form";
+import { Controller, useForm, useWatch, type Control, type UseFormRegisterReturn } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import {
   Bot,
   Database,
   FileCog,
+  Globe,
   Lock,
   MonitorSmartphone,
   PackageCheck,
@@ -34,9 +35,12 @@ import { Field } from "@/components/common/misc";
 import { cn } from "@/lib/utils";
 import {
   CHECKIN_OPTIONS,
+  ENTERTAINMENT_WEBSITES,
   INVENTORY_OPTIONS,
   TOGGLES,
   formatInterval,
+  invalidWebsite,
+  parseWebsites,
   pickEditable,
   type BoolKey,
   type PolicyEditable,
@@ -83,6 +87,15 @@ const schema = z.object({
   screenLockTimeoutSec: int(60, 3600, " s"),
   requirePasswordOnWake: z.boolean(),
   screenSaverEnforced: z.boolean(),
+  blockedWebsites: z
+    .string()
+    .max(60_000, "List is too long")
+    .superRefine((v, ctx) => {
+      const list = parseWebsites(v);
+      const bad = invalidWebsite(list);
+      if (bad) ctx.addIssue({ code: "custom", message: `"${bad}" is not a website domain. Use the form youtube.com (no http:// or paths).` });
+      else if (list.length > 1000) ctx.addIssue({ code: "custom", message: "At most 1000 websites per policy" });
+    }),
   checkinIntervalSec: int(30, 86400, " s"),
   inventoryIntervalSec: int(300, 604800, " s"),
 });
@@ -91,7 +104,7 @@ type FormValues = z.infer<typeof schema>;
 
 function toForm(p: DevicePolicy): FormValues {
   const e = pickEditable(p);
-  return { ...e, description: e.description ?? "", maintenanceWindow: e.maintenanceWindow ?? "" };
+  return { ...e, description: e.description ?? "", maintenanceWindow: e.maintenanceWindow ?? "", blockedWebsites: (e.blockedWebsites ?? []).join("\n") };
 }
 
 function toBody(v: FormValues): PolicyEditable {
@@ -100,6 +113,7 @@ function toBody(v: FormValues): PolicyEditable {
     name: v.name.trim(),
     description: v.description.trim() || null,
     maintenanceWindow: v.maintenanceWindow.trim() || null,
+    blockedWebsites: parseWebsites(v.blockedWebsites),
   };
 }
 
@@ -113,6 +127,7 @@ export const POLICY_SECTIONS = [
   { id: "protection", title: "Endpoint protection", icon: ShieldCheck },
   { id: "updates", title: "Updates & patching", icon: RefreshCcw },
   { id: "screen-lock", title: "Screen lock", icon: Lock },
+  { id: "websites", title: "Website blocking", icon: Globe },
   { id: "agent", title: "Agent", icon: Bot },
   { id: "assignment", title: "Assignment", icon: Users },
 ] as const;
@@ -187,6 +202,65 @@ function Row({
         <RuleChips rules={rules} />
       </div>
       <div className="shrink-0 sm:pt-0.5">{control}</div>
+    </div>
+  );
+}
+
+function WebsitesField({
+  control,
+  disabled,
+  error,
+  register,
+  setValue,
+}: {
+  control: Control<FormValues>;
+  disabled: boolean;
+  error?: string;
+  register: UseFormRegisterReturn<"blockedWebsites">;
+  setValue: (v: string) => void;
+}) {
+  const text = useWatch({ control, name: "blockedWebsites" }) ?? "";
+  const list = parseWebsites(text);
+  const valid = !invalidWebsite(list);
+  const missingPreset = ENTERTAINMENT_WEBSITES.filter((d) => !list.includes(d));
+  return (
+    <div className="grid gap-2 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor="pol-blockedWebsites" className="text-sm font-medium">
+          Blocked websites <span className="font-normal text-muted-foreground">({valid ? list.length : "…"})</span>
+        </label>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={disabled || missingPreset.length === 0}
+            onClick={() => setValue([...list, ...missingPreset].join("\n"))}
+          >
+            Add entertainment list
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={disabled || list.length === 0} onClick={() => setValue("")}>
+            Clear
+          </Button>
+        </div>
+      </div>
+      <Textarea
+        id="pol-blockedWebsites"
+        rows={8}
+        placeholder={"youtube.com\nnetflix.com"}
+        className={cn("font-mono text-xs", error && "border-destructive")}
+        disabled={disabled}
+        aria-invalid={!!error}
+        {...register}
+      />
+      {error ? (
+        <p className="text-xs text-destructive">{error}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          One domain per line, like <code className="font-mono">youtube.com</code>. Needs agent 1.2.0 or later; browsers pick up the change within a few
+          minutes. Installed apps (for example the Spotify app) are controlled from the Software blacklist instead.
+        </p>
+      )}
     </div>
   );
 }
@@ -466,6 +540,15 @@ export function PolicyEditor({ policy, readOnly, assignment }: { policy: DeviceP
             />
             <ToggleRow name="requirePasswordOnWake" control={control} disabled={disabled} dimmed={!lockEnabled} />
             <ToggleRow name="screenSaverEnforced" control={control} disabled={disabled} />
+          </Section>
+
+          <Section
+            id="websites"
+            title="Website blocking"
+            icon={Globe}
+            description="Sites blocked in Chrome, Edge and Firefox on Windows devices with this policy. Subdomains are blocked too."
+          >
+            <WebsitesField control={control} disabled={disabled} error={errors.blockedWebsites?.message} register={register("blockedWebsites")} setValue={(v) => form.setValue("blockedWebsites", v, { shouldDirty: true, shouldValidate: true })} />
           </Section>
 
           <Section id="agent" title="Agent" icon={Bot} description="How often the endpoint agent reports to the console.">

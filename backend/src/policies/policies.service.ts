@@ -14,6 +14,16 @@ import type { AgentWorkforcePolicy } from '../workforce/ingest.service';
 
 export type PolicySource = 'device' | 'workProfile' | 'department' | 'default';
 
+/** Lower-cased, trimmed, de-duplicated domains in their original order. Pure. */
+export function normalizeWebsites(domains: string[]): string[] {
+  const seen = new Set<string>();
+  for (const d of domains) {
+    const v = d.trim().toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+    if (v) seen.add(v);
+  }
+  return [...seen];
+}
+
 export interface AgentPolicy {
   policyId: string;
   version: number;
@@ -38,6 +48,8 @@ export interface AgentPolicy {
   };
   updates: { autoUpdateEnabled: boolean; autoPatchDeployment: boolean; patchDeadlineDays: number; maintenanceWindow: string | null };
   screenLock: { enabled: boolean; timeoutSec: number; requirePassword: boolean; screenSaver: boolean };
+  /** Domains the agent blocks in Chrome, Edge and Firefox (empty = remove its blocks). */
+  websites: { blocked: string[] };
   checkinIntervalSec: number;
   inventoryIntervalSec: number;
   /** Workforce tracking settings (docs/WORKFORCE.md); added by the agent service. */
@@ -165,6 +177,7 @@ export class PoliciesService {
         requirePassword: p.requirePasswordOnWake,
         screenSaver: p.screenSaverEnforced,
       },
+      websites: { blocked: normalizeWebsites(p.blockedWebsites ?? []) },
       checkinIntervalSec: p.checkinIntervalSec,
       inventoryIntervalSec: p.inventoryIntervalSec,
     };
@@ -223,7 +236,12 @@ export class PoliciesService {
     const p = await this.prisma.$transaction(async (tx) => {
       if (dto.isDefault) await tx.devicePolicy.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
       return tx.devicePolicy.create({
-        data: { ...dto, extraSettings: (dto.extraSettings ?? {}) as Prisma.InputJsonValue, createdById: actor.id },
+        data: {
+          ...dto,
+          blockedWebsites: normalizeWebsites(dto.blockedWebsites ?? []),
+          extraSettings: (dto.extraSettings ?? {}) as Prisma.InputJsonValue,
+          createdById: actor.id,
+        },
       });
     });
     this.defaultCache = null;
@@ -249,6 +267,7 @@ export class PoliciesService {
         where: { id },
         data: {
           ...dto,
+          blockedWebsites: dto.blockedWebsites === undefined ? undefined : normalizeWebsites(dto.blockedWebsites),
           extraSettings: dto.extraSettings === undefined ? undefined : (dto.extraSettings as Prisma.InputJsonValue),
           version: { increment: 1 },
         },

@@ -626,6 +626,8 @@ model DevicePolicy {
   screenLockTimeoutSec      Int      @default(300) @map("screen_lock_timeout_sec")
   requirePasswordOnWake     Boolean  @default(true) @map("require_password_on_wake")
   screenSaverEnforced       Boolean  @default(true) @map("screen_saver_enforced")
+  // Web filtering: domains blocked in Chrome, Edge and Firefox (subdomains included)
+  blockedWebsites           String[] @default([]) @map("blocked_websites")
   // Agent
   checkinIntervalSec        Int      @default(300) @map("checkin_interval_sec")
   inventoryIntervalSec      Int      @default(3600) @map("inventory_interval_sec")
