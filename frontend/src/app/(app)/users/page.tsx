@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
-import { FileUp, IdCard, Lock, MoreHorizontal, Pencil, ShieldCheck, ShieldOff, Unlock, UserCheck, UserPlus, UserX, Users } from "lucide-react";
+import { FileUp, IdCard, KeyRound, Lock, MoreHorizontal, Pencil, ShieldCheck, ShieldOff, Unlock, UserCheck, UserPlus, UserX, Users } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { SummaryTile } from "@/components/common/summary-tile";
 import { DataTable } from "@/components/data-table/data-table";
@@ -32,6 +32,7 @@ import { initials } from "@/lib/utils";
 import { ROLE_KEYS, type User, type UserSummary } from "@/types/api";
 import { roleMeta, userStatus, userStatusMeta } from "@/components/users/role-meta";
 import { CreateUserDialog, EditUserSheet } from "@/components/users/user-dialogs";
+import { PasswordLinkDialog } from "@/components/users/password-link-dialog";
 import { UsersImportDialog } from "@/components/users/users-import-dialog";
 import { authProviderLabel } from "@/components/audit/audit-meta";
 
@@ -46,6 +47,7 @@ export default function UsersPage() {
   const [importOpen, setImportOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<User | null>(null);
   const [editOpen, setEditOpen] = React.useState(false);
+  const [linkFor, setLinkFor] = React.useState<User | null>(null);
 
   const list = useListQuery<User>("users", "/users", { initial: { sortBy: "displayName", sortOrder: "asc" } });
   const f = list.state.filters;
@@ -239,6 +241,11 @@ export default function UsersPage() {
                   <DropdownMenuItem onSelect={() => openEdit(u)}>
                     <Pencil /> Edit
                   </DropdownMenuItem>
+                  {u.isActive && !isSelf && u.authProvider === "LOCAL" && (
+                    <DropdownMenuItem onSelect={() => setLinkFor(u)}>
+                      <KeyRound /> Password link
+                    </DropdownMenuItem>
+                  )}
                   {u.mfaEnabled && (
                     <DropdownMenuItem onSelect={() => onAction(u, "reset-mfa")}>
                       <ShieldOff /> Reset MFA
@@ -357,6 +364,7 @@ export default function UsersPage() {
       <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
       <UsersImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <EditUserSheet user={editing} open={editOpen} onOpenChange={setEditOpen} />
+      <PasswordLinkDialog user={linkFor} onClose={() => setLinkFor(null)} />
     </>
   );
 }

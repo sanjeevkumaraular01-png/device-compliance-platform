@@ -350,25 +350,27 @@ model User {
   deployTokens       EnrollmentToken[]  @relation("DeployTokenUser")
 
   // Workforce
-  workSessions     WorkSession[]
-  clockEvents      ClockEvent[]
-  activitySegments ActivitySegment[]
-  activityHourly   ActivityHourly[]
-  screenshots      Screenshot[]
-  ownedProjects    Project[]               @relation("ProjectOwner")
-  assignedTasks    WorkTask[]              @relation("TaskAssignee")
-  createdTasks     WorkTask[]              @relation("TaskCreator")
-  timeEntries      TimeEntry[]
-  dailyReports     DailyWorkReport[]       @relation("ReportAuthor")
-  reviewedReports  DailyWorkReport[]       @relation("ReportReviewer")
-  aiInsights       AiInsight[]
-  workAlerts       Alert[]                 @relation("AlertSubjectUser")
-  directReports    User[]                  @relation("UserManager")
-  acknowledgements PolicyAcknowledgement[]
-  noticesAuthored  MonitoringNotice[]      @relation("NoticeAuthor")
-  privacyRequests  PrivacyRequest[]        @relation("PrivacyRequester")
-  privacyHandled   PrivacyRequest[]        @relation("PrivacyHandler")
-  breachesReported DataBreach[]            @relation("BreachReporter")
+  workSessions         WorkSession[]
+  clockEvents          ClockEvent[]
+  activitySegments     ActivitySegment[]
+  activityHourly       ActivityHourly[]
+  screenshots          Screenshot[]
+  ownedProjects        Project[]               @relation("ProjectOwner")
+  assignedTasks        WorkTask[]              @relation("TaskAssignee")
+  createdTasks         WorkTask[]              @relation("TaskCreator")
+  timeEntries          TimeEntry[]
+  dailyReports         DailyWorkReport[]       @relation("ReportAuthor")
+  reviewedReports      DailyWorkReport[]       @relation("ReportReviewer")
+  aiInsights           AiInsight[]
+  workAlerts           Alert[]                 @relation("AlertSubjectUser")
+  directReports        User[]                  @relation("UserManager")
+  acknowledgements     PolicyAcknowledgement[]
+  noticesAuthored      MonitoringNotice[]      @relation("NoticeAuthor")
+  privacyRequests      PrivacyRequest[]        @relation("PrivacyRequester")
+  privacyHandled       PrivacyRequest[]        @relation("PrivacyHandler")
+  breachesReported     DataBreach[]            @relation("BreachReporter")
+  passwordResets       PasswordResetToken[]    @relation("PasswordResetUser")
+  passwordResetsIssued PasswordResetToken[]    @relation("PasswordResetIssuer")
 
   @@unique([authProvider, externalId])
   @@index([roleId])
@@ -396,6 +398,24 @@ model Session {
   @@index([userId])
   @@index([previousTokenHash])
   @@map("sessions")
+}
+
+// One-time link that lets a user set their own password (admin-issued; replaces sharing passwords).
+// Only the SHA-256 of the token is stored; the link itself is shown once.
+model PasswordResetToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation("PasswordResetUser", fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdBy   User?     @relation("PasswordResetIssuer", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 model LoginHistory {
