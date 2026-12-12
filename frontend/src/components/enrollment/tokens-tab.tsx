@@ -32,7 +32,8 @@ export function TokensTab() {
   const departments = useDepartments();
   const policies = usePolicies();
   const confirm = useConfirm();
-  const [stateFilter, setStateFilter] = React.useState<string | undefined>(undefined);
+  // Revoked, expired and used-up tokens stay on record but are hidden until "All" (or their status) is picked.
+  const [stateFilter, setStateFilter] = React.useState<string | undefined>("active");
   const [search, setSearch] = React.useState("");
 
   const deptName = React.useMemo(() => new Map((departments.data ?? []).map((d) => [d.id, d.name])), [departments.data]);
@@ -63,6 +64,7 @@ export function TokensTab() {
       (t) => (!stateFilter || tokenState(t) === stateFilter) && (!s || t.name.toLowerCase().includes(s) || t.tokenPrefix.toLowerCase().includes(s)),
     );
   }, [tokens.data, stateFilter, search]);
+  const hiddenCount = stateFilter === "active" ? (tokens.data ?? []).filter((t) => tokenState(t) !== "active").length : 0;
 
   const columns = React.useMemo<ColumnDef<EnrollmentToken, unknown>[]>(
     () => [
@@ -209,8 +211,10 @@ export function TokensTab() {
       rowClassName={(t) => (tokenState(t) === "active" ? undefined : "opacity-70")}
       empty={{
         icon: KeyRound,
-        title: search || stateFilter ? "No tokens match the filters" : "No enrollment tokens yet",
-        description: "Create a token to generate install commands for Windows, Linux and macOS endpoints.",
+        title: stateFilter === "active" && !search ? "No active tokens" : search || stateFilter ? "No tokens match the filters" : "No enrollment tokens yet",
+        description: hiddenCount
+          ? `${hiddenCount} revoked, expired or used token(s) are hidden. Choose Status: All to see them.`
+          : "Create a token to generate install commands for Windows, Linux and macOS endpoints.",
       }}
     />
   );
